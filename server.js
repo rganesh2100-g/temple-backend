@@ -7,7 +7,7 @@ const jwt = require('jsonwebtoken');
 const app = express();
 
 // =======================
-// CONFIG (ENV VARIABLES)
+// CONFIG
 // =======================
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -88,12 +88,12 @@ function authenticateToken(req, res, next) {
 }
 
 // =======================
-// ADMIN MIDDLEWARE
+// ADMIN ROLE MIDDLEWARE
 // =======================
 
 function requireAdmin(req, res, next) {
 
-  if (req.user.role !== 'admin') {
+  if (!req.user || req.user.role !== 'admin') {
     return res.status(403).json({
       status: false,
       message: "Admin access required"
@@ -134,8 +134,15 @@ app.post('/register', async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     db.query(
-      'INSERT INTO users (full_name, email, phone, password, membership_type) VALUES (?, ?, ?, ?, ?)',
-      [full_name, email, phone, hashedPassword, membership_type || 'free'],
+      'INSERT INTO users (full_name, email, phone, password, membership_type, role) VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        full_name,
+        email,
+        phone,
+        hashedPassword,
+        membership_type || 'free',
+        'user' // default role
+      ],
       (err) => {
 
         if (err) {
@@ -190,12 +197,12 @@ app.post('/login', (req, res) => {
       });
     }
 
-    // Role taken from membership_type
+    // 🔥 CLEAN TOKEN
     const token = jwt.sign(
       {
         id: user.id,
         email: user.email,
-        role: user.membership_type
+        role: user.role
       },
       JWT_SECRET,
       { expiresIn: '7d' }
@@ -217,7 +224,7 @@ app.post('/login', (req, res) => {
 app.get('/profile', authenticateToken, (req, res) => {
 
   db.query(
-    'SELECT id, full_name, email, phone, membership_type, created_at FROM users WHERE id = ?',
+    'SELECT id, full_name, email, phone, membership_type, role, created_at FROM users WHERE id = ?',
     [req.user.id],
     (err, result) => {
 
@@ -258,7 +265,7 @@ app.get('/admin-dashboard', authenticateToken, requireAdmin, (req, res) => {
 });
 
 // =======================
-// START SERVER (Render)
+// START SERVER
 // =======================
 
 const PORT = process.env.PORT || 3000;
